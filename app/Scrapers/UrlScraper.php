@@ -18,7 +18,7 @@ class UrlScraper implements StoreScraper
 
     public function fetch(): ScrapeResult
     {
-        $html = Http::get($this->url);
+        $html = Http::getPublic($this->url);
         $items = self::parseJsonLd($html);
 
         $origin = parse_url($this->url, PHP_URL_SCHEME).'://'.parse_url($this->url, PHP_URL_HOST);

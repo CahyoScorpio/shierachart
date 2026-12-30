@@ -18,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class ScraperTest extends TestCase
@@ -160,6 +161,71 @@ class ScraperTest extends TestCase
 
         $this->assertSame('failed', $run->status);
         $this->assertStringContainsString('manual', $run->error);
+    }
+
+    #[DataProvider('internalAddresses')]
+    public function test_url_store_refuses_internal_addresses(string $ip): void
+    {
+        $this->fakeDns(['toko.example' => ['93.184.215.14', $ip]]);
+        Http::fake();
+        $store = Store::create(['name' => 'Toko Internal', 'scraper_key' => ScraperRegistry::URL, 'url' => 'http://toko.example/']);
+
+        $run = app(PromoImporter::class)->run($store);
+
+        $this->assertSame('failed', $run->status);
+        $this->assertStringContainsString('jaringan internal', $run->error);
+        Http::assertNothingSent();
+    }
+
+    public static function internalAddresses(): array
+    {
+        return [['127.0.0.1'], ['10.0.0.5'], ['172.16.0.1'], ['192.168.1.1'], ['169.254.169.254'], ['100.64.0.1'], ['0.0.0.0'], ['224.0.0.1']];
+    }
+
+    #[DataProvider('invalidUrls')]
+    public function test_url_store_refuses_unsafe_url_forms(string $url): void
+    {
+        Http::fake();
+        $store = Store::create(['name' => 'Toko Aneh', 'scraper_key' => ScraperRegistry::URL, 'url' => $url]);
+
+        $this->assertSame('failed', app(PromoImporter::class)->run($store)->status);
+        Http::assertNothingSent();
+    }
+
+    public static function invalidUrls(): array
+    {
+        return [['http://[::1]/'], ['http://localhost./'], ['http://user:pass@toko.example/'], ['file:///etc/passwd']];
+    }
+
+    public function test_url_store_checks_every_redirect(): void
+    {
+        $this->fakeDns(['internal.example' => ['192.168.1.1']]);
+        Http::fake([
+            'toko.example/lama' => Http::response('', 302, ['Location' => '/baru']),
+            'toko.example/baru' => Http::response('', 302, ['Location' => 'http://internal.example/admin']),
+            '*' => Http::response('rahasia'),
+        ]);
+        $store = Store::create(['name' => 'Toko Pindah', 'scraper_key' => ScraperRegistry::URL, 'url' => 'https://toko.example/lama']);
+
+        $run = app(PromoImporter::class)->run($store);
+
+        $this->assertStringContainsString('jaringan internal', $run->error);
+        Http::assertSentCount(2);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'internal.example'));
+    }
+
+    public function test_url_store_follows_public_redirects_but_not_forever(): void
+    {
+        Http::fake([
+            'toko.example/lama' => Http::response('', 301, ['Location' => 'https://www.toko.example/promo']),
+            'www.toko.example/promo' => Http::response('<script type="application/ld+json">{"@type":"Product","name":"Gula 1kg","offers":{"price":"17000"}}</script>'),
+            'putar.example/*' => Http::response('', 302, ['Location' => '/lagi']),
+        ]);
+        $ok = Store::create(['name' => 'Toko Pindah', 'scraper_key' => ScraperRegistry::URL, 'url' => 'https://toko.example/lama']);
+        $loop = Store::create(['name' => 'Toko Putar', 'scraper_key' => ScraperRegistry::URL, 'url' => 'https://putar.example/a']);
+
+        $this->assertSame('ok', app(PromoImporter::class)->run($ok)->status);
+        $this->assertStringContainsString('pengalihan', app(PromoImporter::class)->run($loop)->error);
     }
 
     public function test_tiptop_variants_become_items_and_only_running_promos_count(): void
