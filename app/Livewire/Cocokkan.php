@@ -68,7 +68,9 @@ class Cocokkan extends Component
     {
         $alias = ProductAlias::findOrFail($aliasId);
         $importer->forgetPrices($alias); // harga dari pencocokan yang salah jangan ikut dibandingkan
-        $alias->update(['product_id' => null, 'ignored' => false, 'auto_matched' => false]);
+        // Ingat produk yang ditolak, supaya scrape berikutnya tidak memasangkannya lagi.
+        $rejected = collect($alias->rejected_product_ids)->push($alias->product_id)->filter()->unique()->values()->all();
+        $alias->update(['product_id' => null, 'ignored' => false, 'auto_matched' => false, 'rejected_product_ids' => $rejected]);
     }
 
     public function render(ProductMatcher $matcher)

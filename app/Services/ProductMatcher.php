@@ -54,9 +54,10 @@ class ProductMatcher
      * semua kata nama produk ada di nama barang toko DAN ukuran kemasannya bisa dikonversi ke unit produk
      * (mis. "Beras Ramos 5Kg" → "Beras 5 kg" × 1). Kalau beberapa produk cocok, ambil yang namanya paling spesifik.
      *
+     * @param  array<int, int>  $exceptProductIds  produk yang sudah ditolak pengguna untuk barang ini
      * @return array{0: Product, 1: float}|null
      */
-    public function autoMatch(string $rawName): ?array
+    public function autoMatch(string $rawName, array $exceptProductIds = []): ?array
     {
         // Satu listing dengan beberapa ukuran ("250gr / 500gr / 1kg") → harga tidak jelas untuk ukuran mana.
         if (count($this->sizes($rawName)) !== 1) {
@@ -69,6 +70,7 @@ class ProductMatcher
 
         $raw = $this->tokens($rawName);
         $candidates = $this->products()
+            ->whereNotIn('id', $exceptProductIds)
             ->map(fn (Product $p) => [$p, $this->tokens($p->name)])
             ->filter(fn ($c) => $c[1]->isNotEmpty() && $c[1]->diff($raw)->isEmpty())
             ->reject(fn ($c) => $raw->intersect(self::AUTO_EXCLUDE)->diff($c[1])->isNotEmpty())

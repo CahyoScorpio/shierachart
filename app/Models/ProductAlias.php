@@ -7,9 +7,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ProductAlias extends Model
 {
-    protected $fillable = ['store_id', 'raw_name', 'external_id', 'product_id', 'qty_factor', 'ignored', 'auto_matched', 'last_price', 'last_normal_price', 'last_valid_until'];
+    protected $fillable = ['store_id', 'raw_name', 'external_id', 'product_id', 'qty_factor', 'ignored', 'auto_matched', 'rejected_product_ids', 'last_price', 'last_normal_price', 'last_valid_until'];
 
-    protected $casts = ['ignored' => 'boolean', 'auto_matched' => 'boolean', 'qty_factor' => 'float', 'last_price' => 'integer', 'last_normal_price' => 'integer', 'last_valid_until' => 'date'];
+    protected $casts = ['ignored' => 'boolean', 'auto_matched' => 'boolean', 'rejected_product_ids' => 'array', 'qty_factor' => 'float', 'last_price' => 'integer', 'last_normal_price' => 'integer', 'last_valid_until' => 'date'];
 
     public function store(): BelongsTo
     {

@@ -145,7 +145,7 @@ class PromoImporter
         if ($alias->product_id || $alias->ignored) {
             return false;
         }
-        $hit = $this->matcher->autoMatch($alias->raw_name);
+        $hit = $this->matcher->autoMatch($alias->raw_name, $alias->rejected_product_ids ?? []);
         if (! $hit) {
             return false;
         }

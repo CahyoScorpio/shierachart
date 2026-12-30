@@ -135,6 +135,29 @@ class AutoMatchTest extends TestCase
         $this->assertNull($alias->fresh()->product_id);
     }
 
+    public function test_unmatched_product_is_not_auto_matched_again(): void
+    {
+        $store = Store::where('name', 'Indomaret')->sole();
+        $scrape = fn () => app(PromoImporter::class)->import($store, new ScrapeResult(collect([new ScrapedItem('Sreeya Beras Wangi 5Kg', 60_000)])));
+        $scrape();
+        $alias = ProductAlias::where('raw_name', 'Sreeya Beras Wangi 5Kg')->sole();
+        $beras = $alias->product_id;
+        Livewire::test(Cocokkan::class)->call('unmatch', $alias->id);
+
+        $scrape();
+        app(PromoImporter::class)->autoMatchPending();
+
+        $this->assertNull($alias->fresh()->product_id);
+        $this->assertDatabaseMissing('store_prices', ['store_id' => $store->id, 'price' => 60_000]);
+
+        // Pengguna tetap boleh memasangkannya lagi sendiri.
+        Livewire::test(Cocokkan::class)
+            ->set("choice.{$alias->id}", ['product_id' => $beras, 'qty_factor' => 1])
+            ->call('match', $alias->id);
+        $scrape();
+        $this->assertSame($beras, $alias->fresh()->product_id);
+    }
+
     public function test_shopping_plan_picks_the_cheaper_marketplace_and_shows_the_listing(): void
     {
         app(PromoImporter::class)->import(Store::where('name', 'Tokopedia')->sole(), new ScrapeResult(collect([
